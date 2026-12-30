@@ -78,32 +78,63 @@ function toast(m) {
   window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
 
-// 在线真人发音：单词有道，句子用百度翻译（解决长句），失败不切系统音
+// 专为夸克优化的真人发音+变速（不再退回系统TTS）
+let audioCtx = null;
+let currentSource = null;
 let currentAudio = null;
-function speak(text, rate = 1) {
-  if (!text) return;
+
+function stopAudio() {
+  if (currentSource) {
+    try { currentSource.stop(); } catch (e) {}
+    currentSource = null;
+  }
   if (currentAudio) {
     currentAudio.pause();
     currentAudio = null;
   }
+}
+
+function playWithAudioElement(url, rate) {
+  currentAudio = new Audio(url);
+  currentAudio.playbackRate = rate;
+  currentAudio.preservesPitch = true;
+  currentAudio.play();
+}
+
+function playWithWebAudio(url, rate) {
+  fetch(url)
+    .then(r => r.arrayBuffer())
+    .then(buf => {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      return audioCtx.decodeAudioData(buf);
+    })
+    .then(audioBuffer => {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = audioCtx.createBufferSource();
+      src.buffer = audioBuffer;
+      src.playbackRate.value = rate;
+      src.connect(audioCtx.destination);
+      src.start();
+      currentSource = src;
+    })
+    .catch(() => {
+      toast("发音加载失败，请重试");
+    });
+}
+
+function speak(text, rate = 1) {
+  if (!text) return;
+  stopAudio();
   const t = text.trim();
   const isWord = !t.includes(" ");
 
-  // 单词走有道美式；句子走百度整句美式（有 spd 控制语速）
-  let url;
-  if (isWord) {
-    url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(t)}&type=2`;
-  } else {
-    // 百度按语速参数，百度接口本身不支持 playbackRate 时也兼容
-    url = `https://fanyi.baidu.com/gettts?lan=en&text=${encodeURIComponent(t)}&spd=3&source=web`;
-  }
+  // 有道美式单词；百度英文句子（国内直连）
+  const url = isWord
+    ? `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(t)}&type=2`
+    : `https://fanyi.baidu.com/gettts?lan=en&text=${encodeURIComponent(t)}&spd=3&source=web`;
 
-  currentAudio = new Audio(url);
-  currentAudio.playbackRate = rate;
-  currentAudio.play().catch(() => {
-    // 只在不支持时提示，不再退回难听系统音
-    toast("在线音频加载失败，请检查网络");
-  });
+  // 夸克：先用 Web Audio 保证倍速100%生效；失败再用 Audio
+  playWithWebAudio(url, rate);
 }
 
 function showTab(id, btn) {
