@@ -96,9 +96,10 @@ function speak(text, rate = 1) {
   if (isWord) {
     url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(t)}&type=2`;
   } else {
-    url = `https://fanyi.baidu.com/gettts?lan=en&text=${encodeURIComponent(t)}&spd=3&source=web`;
+    url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(t)}`;
   }
   currentAudio = new Audio(url);
+  currentAudio.crossOrigin = "anonymous";
   currentAudio.playbackRate = rate;
   currentAudio.play().catch(() => {
     speechSynthesis.cancel();
@@ -109,7 +110,6 @@ function speak(text, rate = 1) {
     speechSynthesis.speak(u);
   });
 }
-
 const toastEl = document.getElementById("toast");
 function toast(m) {
   toastEl.textContent = m;
