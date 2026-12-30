@@ -78,25 +78,41 @@ function toast(m) {
   window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
 
-// 统一用系统语音，强制美式 + 倍速
 let usVoice = null;
 function pickVoice() {
-  const voices = speechSynthesis.getVoices();
-  usVoice = voices.find(v => v.lang === "en-US" && /Google US|Samantha|Aria|Jenny|Zira|David/i.test(v.name))
-         || voices.find(v => v.lang === "en-US")
-         || voices.find(v => v.lang.startsWith("en"));
+  try {
+    const voices = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+    usVoice = voices.find(v => v.lang === "en-US" && /Google US|Samantha|Aria|Jenny|Zira|David/i.test(v.name))
+           || voices.find(v => v.lang === "en-US")
+           || voices.find(v => v.lang && v.lang.startsWith("en"))
+           || null;
+  } catch (e) {
+    usVoice = null;
+  }
 }
-speechSynthesis.onvoiceschanged = pickVoice;
-pickVoice();
+try {
+  if (window.speechSynthesis) {
+    speechSynthesis.onvoiceschanged = pickVoice;
+    pickVoice();
+  }
+} catch (e) {}
 
 function speak(text, rate = 1) {
   if (!text) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US";
-  if (usVoice) u.voice = usVoice;
-  u.rate = rate;
-  speechSynthesis.speak(u);
+  try {
+    if (window.speechSynthesis) {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      if (usVoice) u.voice = usVoice;
+      u.rate = rate;
+      speechSynthesis.speak(u);
+    } else {
+      toast("当前浏览器不支持语音合成");
+    }
+  } catch (e) {
+    toast("发音出错");
+  }
 }
 
 function showTab(id, btn) {
@@ -115,7 +131,9 @@ const oralData = [
 ];
 
 function renderOral() {
-  document.getElementById("oralList").innerHTML = oralData.map(item => `
+  const box = document.getElementById("oralList");
+  if (!box) return;
+  box.innerHTML = oralData.map(item => `
     <div class="card">
       <div class="en">${item.word}</div>
       <div class="zh">${item.zh}</div>
@@ -151,15 +169,24 @@ const DICT = {
   vocabulary: { pos: "n.", oxford: "all the words that a person knows or uses", zh: "词汇；词汇量" }
 };
 
-let cards = JSON.parse(localStorage.getItem("merged_cards") || "[]");
-let learnedSet = new Set(JSON.parse(localStorage.getItem("merged_learned") || "[]"));
+let cards = [];
+let learnedSet = new Set();
+try {
+  cards = JSON.parse(localStorage.getItem("merged_cards") || "[]");
+  learnedSet = new Set(JSON.parse(localStorage.getItem("merged_learned") || "[]"));
+} catch (e) {
+  cards = [];
+  learnedSet = new Set();
+}
 
-function saveCards() { localStorage.setItem("merged_cards", JSON.stringify(cards)); }
-function saveLearned() { localStorage.setItem("merged_learned", JSON.stringify([...learnedSet])); }
+function saveCards() { try { localStorage.setItem("merged_cards", JSON.stringify(cards)); } catch (e) {} }
+function saveLearned() { try { localStorage.setItem("merged_learned", JSON.stringify([...learnedSet])); } catch (e) {} }
 
 function renderWords() {
   const list = document.getElementById("wordList");
-  document.getElementById("stat").textContent = `共 ${cards.length} 个单词，已学 ${learnedSet.size} 个`;
+  const stat = document.getElementById("stat");
+  if (!list || !stat) return;
+  stat.textContent = `共 ${cards.length} 个单词，已学 ${learnedSet.size} 个`;
   if (cards.length === 0) {
     list.innerHTML = `<div class="panel">还没有单词，输入单词生成吧。</div>`;
     return;
