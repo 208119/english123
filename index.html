@@ -78,22 +78,38 @@ function toast(m) {
   window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
 
-let currentAudio = null;
-let audioUrlCache = {};
+// ===== Web Audio API 强制变速，夸克无法劫持 =====
+let audioCtx = null;
+let currentSource = null;
+let bufferCache = {};
+
+function getCtx() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+  return audioCtx;
+}
+
+function stopCurrent() {
+  if (currentSource) {
+    try { currentSource.stop(); } catch (e) {}
+    currentSource = null;
+  }
+}
 
 function speak(text, rate = 1) {
   if (!text) return;
-  if (currentAudio) {
-    currentAudio.pause();
-    currentAudio = null;
-  }
+  stopCurrent();
 
   const t = text.trim();
   const isWord = !t.includes(" ");
   const key = (isWord ? "w:" : "s:") + t;
 
-  if (audioUrlCache[key]) {
-    playLocal(audioUrlCache[key], rate);
+  if (bufferCache[key]) {
+    playBuffer(bufferCache[key], rate);
     return;
   }
 
@@ -105,24 +121,26 @@ function speak(text, rate = 1) {
   fetch(url)
     .then(res => {
       if (!res.ok) throw new Error();
-      return res.blob();
+      return res.arrayBuffer();
     })
-    .then(blob => {
-      const objectUrl = URL.createObjectURL(blob);
-      audioUrlCache[key] = objectUrl;
-      playLocal(objectUrl, rate);
+    .then(buf => getCtx().decodeAudioData(buf))
+    .then(audioBuffer => {
+      bufferCache[key] = audioBuffer;
+      playBuffer(audioBuffer, rate);
     })
     .catch(() => {
       toast("音频加载失败，请检查网络");
     });
 }
 
-function playLocal(url, rate) {
-  currentAudio = new Audio(url);
-  currentAudio.playbackRate = rate;
-  currentAudio.preservesPitch = true;
-  currentAudio.webkitPreservesPitch = true;
-  currentAudio.play().catch(() => toast("播放被拦截，请再点一次"));
+function playBuffer(audioBuffer, rate) {
+  const ctx = getCtx();
+  const src = ctx.createBufferSource();
+  src.buffer = audioBuffer;
+  src.playbackRate.value = rate;
+  src.connect(ctx.destination);
+  src.start(0);
+  currentSource = src;
 }
 
 function showTab(id, btn) {
