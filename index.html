@@ -45,7 +45,7 @@
 
 <div id="oral" class="tab-panel active">
   <div class="panel">
-    <input type="text" id="customInput" placeholder="输入任意英文单词/句子，点倍速听发音" />
+    <input type="text" id="customInput" placeholder="自定义输入暂不支持离线发音，用下方单词和句子" />
     <div class="btns">
       <button class="primary" onclick="speakInput(0.5)">自定义 0.5x</button>
       <button class="primary" onclick="speakInput(0.75)">自定义 0.75x</button>
@@ -78,41 +78,58 @@ function toast(m) {
   window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
 
-let usVoice = null;
-function pickVoice() {
-  try {
-    const voices = window.speechSynthesis ? speechSynthesis.getVoices() : [];
-    usVoice = voices.find(v => v.lang === "en-US" && /Google US|Samantha|Aria|Jenny|Zira|David/i.test(v.name))
-           || voices.find(v => v.lang === "en-US")
-           || voices.find(v => v.lang && v.lang.startsWith("en"))
-           || null;
-  } catch (e) {
-    usVoice = null;
+let audioCtx = null;
+let currentSource = null;
+
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+
+function stopCurrent() {
+  if (currentSource) {
+    try { currentSource.stop(); } catch (e) {}
+    currentSource = null;
   }
 }
-try {
-  if (window.speechSynthesis) {
-    speechSynthesis.onvoiceschanged = pickVoice;
-    pickVoice();
-  }
-} catch (e) {}
+
+function playLocal(url, rate) {
+  stopCurrent();
+  fetch(url)
+    .then(r => {
+      if (!r.ok) throw new Error();
+      return r.arrayBuffer();
+    })
+    .then(buf => getCtx().decodeAudioData(buf))
+    .then(audioBuffer => {
+      const src = getCtx().createBufferSource();
+      src.buffer = audioBuffer;
+      src.playbackRate.value = rate;
+      src.connect(getCtx().destination);
+      src.start(0);
+      currentSource = src;
+    })
+    .catch(() => toast("音频加载失败，请确认 audio 文件夹已上传"));
+}
 
 function speak(text, rate = 1) {
   if (!text) return;
-  try {
-    if (window.speechSynthesis) {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "en-US";
-      if (usVoice) u.voice = usVoice;
-      u.rate = rate;
-      speechSynthesis.speak(u);
-    } else {
-      toast("当前浏览器不支持语音合成");
-    }
-  } catch (e) {
-    toast("发音出错");
-  }
+  const t = text.trim();
+  const map = {
+    "schedule": "audio/w_schedule.mp3",
+    "comfortable": "audio/w_comfortable.mp3",
+    "opportunity": "audio/w_opportunity.mp3",
+    "pronunciation": "audio/w_pronunciation.mp3",
+    "communicate": "audio/w_communicate.mp3",
+    "I have a busy schedule today.": "audio/s_0.mp3",
+    "This chair is very comfortable.": "audio/s_1.mp3",
+    "Don't miss this opportunity.": "audio/s_2.mp3",
+    "Your pronunciation is getting better.": "audio/s_3.mp3",
+    "We need to communicate more clearly.": "audio/s_4.mp3"
+  };
+  if (map[t]) playLocal(map[t], rate);
+  else toast("这个自定义内容没有对应音频");
 }
 
 function showTab(id, btn) {
@@ -131,9 +148,7 @@ const oralData = [
 ];
 
 function renderOral() {
-  const box = document.getElementById("oralList");
-  if (!box) return;
-  box.innerHTML = oralData.map(item => `
+  document.getElementById("oralList").innerHTML = oralData.map(item => `
     <div class="card">
       <div class="en">${item.word}</div>
       <div class="zh">${item.zh}</div>
@@ -169,24 +184,15 @@ const DICT = {
   vocabulary: { pos: "n.", oxford: "all the words that a person knows or uses", zh: "词汇；词汇量" }
 };
 
-let cards = [];
-let learnedSet = new Set();
-try {
-  cards = JSON.parse(localStorage.getItem("merged_cards") || "[]");
-  learnedSet = new Set(JSON.parse(localStorage.getItem("merged_learned") || "[]"));
-} catch (e) {
-  cards = [];
-  learnedSet = new Set();
-}
+let cards = JSON.parse(localStorage.getItem("merged_cards") || "[]");
+let learnedSet = new Set(JSON.parse(localStorage.getItem("merged_learned") || "[]"));
 
-function saveCards() { try { localStorage.setItem("merged_cards", JSON.stringify(cards)); } catch (e) {} }
-function saveLearned() { try { localStorage.setItem("merged_learned", JSON.stringify([...learnedSet])); } catch (e) {} }
+function saveCards() { localStorage.setItem("merged_cards", JSON.stringify(cards)); }
+function saveLearned() { localStorage.setItem("merged_learned", JSON.stringify([...learnedSet])); }
 
 function renderWords() {
   const list = document.getElementById("wordList");
-  const stat = document.getElementById("stat");
-  if (!list || !stat) return;
-  stat.textContent = `共 ${cards.length} 个单词，已学 ${learnedSet.size} 个`;
+  document.getElementById("stat").textContent = `共 ${cards.length} 个单词，已学 ${learnedSet.size} 个`;
   if (cards.length === 0) {
     list.innerHTML = `<div class="panel">还没有单词，输入单词生成吧。</div>`;
     return;
