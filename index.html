@@ -78,69 +78,24 @@ function toast(m) {
   window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
 
-// ===== Web Audio API 强制变速，夸克无法劫持 =====
-let audioCtx = null;
-let currentSource = null;
-let bufferCache = {};
-
-function getCtx() {
-  if (!audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  if (audioCtx.state === "suspended") {
-    audioCtx.resume();
-  }
-  return audioCtx;
+let usVoice = null;
+function pickVoice() {
+  const voices = speechSynthesis.getVoices();
+  usVoice = voices.find(v => v.lang === "en-US" && /Natural|Google US|Samantha|Aria|Jenny|Zira|David/i.test(v.name))
+         || voices.find(v => v.lang === "en-US")
+         || voices.find(v => v.lang.startsWith("en"));
 }
-
-function stopCurrent() {
-  if (currentSource) {
-    try { currentSource.stop(); } catch (e) {}
-    currentSource = null;
-  }
-}
+speechSynthesis.onvoiceschanged = pickVoice;
+pickVoice();
 
 function speak(text, rate = 1) {
   if (!text) return;
-  stopCurrent();
-
-  const t = text.trim();
-  const isWord = !t.includes(" ");
-  const key = (isWord ? "w:" : "s:") + t;
-
-  if (bufferCache[key]) {
-    playBuffer(bufferCache[key], rate);
-    return;
-  }
-
-  const url = isWord
-    ? `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(t)}&type=2`
-    : `https://fanyi.baidu.com/gettts?lan=en&text=${encodeURIComponent(t)}&spd=3&source=web`;
-
-  toast("加载音频中...");
-  fetch(url)
-    .then(res => {
-      if (!res.ok) throw new Error();
-      return res.arrayBuffer();
-    })
-    .then(buf => getCtx().decodeAudioData(buf))
-    .then(audioBuffer => {
-      bufferCache[key] = audioBuffer;
-      playBuffer(audioBuffer, rate);
-    })
-    .catch(() => {
-      toast("音频加载失败，请检查网络");
-    });
-}
-
-function playBuffer(audioBuffer, rate) {
-  const ctx = getCtx();
-  const src = ctx.createBufferSource();
-  src.buffer = audioBuffer;
-  src.playbackRate.value = rate;
-  src.connect(ctx.destination);
-  src.start(0);
-  currentSource = src;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US";
+  if (usVoice) u.voice = usVoice;
+  u.rate = rate;
+  speechSynthesis.speak(u);
 }
 
 function showTab(id, btn) {
