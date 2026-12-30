@@ -43,7 +43,7 @@
   <button class="tab-btn" onclick="showTab('words', this)">每日单词</button>
 </div>
 
-<!-- ================= 口语练习 ================= -->
+<!-- 口语练习 -->
 <div id="oral" class="tab-panel active">
   <div class="panel">
     <input type="text" id="customInput" placeholder="输入任意英文单词/句子，点倍速听发音" />
@@ -56,7 +56,7 @@
   <div id="oralList"></div>
 </div>
 
-<!-- ================= 每日单词 ================= -->
+<!-- 每日单词 -->
 <div id="words" class="tab-panel">
   <div class="panel">
     <textarea id="inputWords" placeholder="输入今天要学的单词，空格/逗号/换行分隔：apple schedule opportunity"></textarea>
@@ -72,7 +72,6 @@
 <div class="toast" id="toast"></div>
 
 <script>
-// 语音
 let usVoice = null;
 function pickVoice() {
   const voices = speechSynthesis.getVoices();
@@ -80,7 +79,8 @@ function pickVoice() {
          || voices.find(v => v.lang === "en-US")
          || voices.find(v => v.lang.startsWith("en"));
 }
-speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
+speechSynthesis.onvoiceschanged = pickVoice;
+pickVoice();
 
 let currentAudio = null;
 
@@ -90,23 +90,17 @@ function speak(text, rate = 1) {
     currentAudio.pause();
     currentAudio = null;
   }
-
   const t = text.trim();
   const isWord = !t.includes(" ");
   let url;
-
   if (isWord) {
-    // 单词：有道美式发音
     url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(t)}&type=2`;
   } else {
-    // 句子：百度翻译美式发音
     url = `https://fanyi.baidu.com/gettts?lan=en&text=${encodeURIComponent(t)}&spd=3&source=web`;
   }
-
   currentAudio = new Audio(url);
   currentAudio.playbackRate = rate;
   currentAudio.play().catch(() => {
-    // 在线音频失败时回退系统语音
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t);
     u.lang = "en-US";
@@ -116,23 +110,14 @@ function speak(text, rate = 1) {
   });
 }
 
-  currentAudio = new Audio(url);
-  currentAudio.playbackRate = rate; // 0.5 / 0.75 / 1 倍速
-  currentAudio.play().catch(() => {
-    // 在线音频加载失败时，回退到浏览器自带语音
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
-    if (usVoice) u.voice = usVoice;
-    u.rate = rate;
-    speechSynthesis.speak(u);
-  });
+const toastEl = document.getElementById("toast");
+function toast(m) {
+  toastEl.textContent = m;
+  toastEl.classList.add("show");
+  clearTimeout(window._t);
+  window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
 
-const toastEl = document.getElementById("toast");
-function toast(m) { toastEl.textContent = m; toastEl.classList.add("show"); clearTimeout(window._t); window._t = setTimeout(()=>toastEl.classList.remove("show"), 1500); }
-
-// 标签切换
 function showTab(id, btn) {
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -140,7 +125,6 @@ function showTab(id, btn) {
   btn.classList.add("active");
 }
 
-// ===== 口语练习数据 =====
 const oralData = [
   { word: "schedule", zh: "日程；安排", sentence: "I have a busy schedule today.", sentenceZh: "我今天日程很满。" },
   { word: "comfortable", zh: "舒适的", sentence: "This chair is very comfortable.", sentenceZh: "这把椅子很舒服。" },
@@ -168,12 +152,12 @@ function renderOral() {
     </div>
   `).join("");
 }
+
 function speakInput(rate) {
   const val = document.getElementById("customInput").value.trim();
   if (val) speak(val, rate);
 }
 
-// ===== 每日单词数据 =====
 const DICT = {
   apple: { pos: "n.", oxford: "a round fruit with red or green skin and firm white flesh", zh: "苹果" },
   schedule: { pos: "n./v.", oxford: "a plan that lists all the work and events; to arrange for sth to happen", zh: "日程；安排" },
@@ -196,7 +180,10 @@ function saveLearned() { localStorage.setItem("merged_learned", JSON.stringify([
 function renderWords() {
   const list = document.getElementById("wordList");
   document.getElementById("stat").textContent = `共 ${cards.length} 个单词，已学 ${learnedSet.size} 个`;
-  if (cards.length === 0) { list.innerHTML = `<div class="panel">还没有单词，输入单词生成吧。</div>`; return; }
+  if (cards.length === 0) {
+    list.innerHTML = `<div class="panel">还没有单词，输入单词生成吧。</div>`;
+    return;
+  }
   list.innerHTML = cards.map(c => {
     const learned = learnedSet.has(c.word.toLowerCase());
     return `
@@ -219,11 +206,15 @@ function renderWords() {
 
 function toggleLearn(w) {
   if (learnedSet.has(w)) learnedSet.delete(w); else learnedSet.add(w);
-  saveLearned(); renderWords();
+  saveLearned();
+  renderWords();
 }
 
 function clearAllLearned() {
-  learnedSet.clear(); saveLearned(); renderWords(); toast("已重置学习记录");
+  learnedSet.clear();
+  saveLearned();
+  renderWords();
+  toast("已重置学习记录");
 }
 
 function parseWords(text) {
@@ -238,7 +229,9 @@ function generateFromText() {
     return { word: w, pos: "—", oxford: "离线词库暂未收录，可在代码 DICT 里补充", zh: "请手动补充中文" };
   });
   cards = [...newCards, ...cards];
-  saveCards(); renderWords(); toast("生成完成");
+  saveCards();
+  renderWords();
+  toast("生成完成");
 }
 
 renderOral();
