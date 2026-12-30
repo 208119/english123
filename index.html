@@ -78,63 +78,38 @@ function toast(m) {
   window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
 
-// 专为夸克优化的真人发音+变速（不再退回系统TTS）
-let audioCtx = null;
-let currentSource = null;
 let currentAudio = null;
 
-function stopAudio() {
-  if (currentSource) {
-    try { currentSource.stop(); } catch (e) {}
-    currentSource = null;
-  }
+function speak(text, rate = 1) {
+  if (!text) return;
   if (currentAudio) {
     currentAudio.pause();
     currentAudio = null;
   }
-}
 
-function playWithAudioElement(url, rate) {
-  currentAudio = new Audio(url);
-  currentAudio.playbackRate = rate;
-  currentAudio.preservesPitch = true;
-  currentAudio.play();
-}
-
-function playWithWebAudio(url, rate) {
-  fetch(url)
-    .then(r => r.arrayBuffer())
-    .then(buf => {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      return audioCtx.decodeAudioData(buf);
-    })
-    .then(audioBuffer => {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const src = audioCtx.createBufferSource();
-      src.buffer = audioBuffer;
-      src.playbackRate.value = rate;
-      src.connect(audioCtx.destination);
-      src.start();
-      currentSource = src;
-    })
-    .catch(() => {
-      toast("发音加载失败，请重试");
-    });
-}
-
-function speak(text, rate = 1) {
-  if (!text) return;
-  stopAudio();
   const t = text.trim();
   const isWord = !t.includes(" ");
 
-  // 有道美式单词；百度英文句子（国内直连）
+  // 单词：有道美式；句子：百度英文
   const url = isWord
     ? `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(t)}&type=2`
     : `https://fanyi.baidu.com/gettts?lan=en&text=${encodeURIComponent(t)}&spd=3&source=web`;
 
-  // 夸克：先用 Web Audio 保证倍速100%生效；失败再用 Audio
-  playWithWebAudio(url, rate);
+  currentAudio = new Audio();
+  currentAudio.src = url;
+  currentAudio.preload = "auto";
+  currentAudio.playbackRate = rate;
+
+  currentAudio.oncanplay = () => {
+    currentAudio.playbackRate = rate;
+    currentAudio.play().catch(() => toast("播放被拦截，请再点一次"));
+  };
+
+  currentAudio.onerror = () => {
+    toast("音频加载失败，请检查网络");
+  };
+
+  currentAudio.load();
 }
 
 function showTab(id, btn) {
