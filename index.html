@@ -43,7 +43,6 @@
   <button class="tab-btn" onclick="showTab('words', this)">每日单词</button>
 </div>
 
-<!-- 口语练习 -->
 <div id="oral" class="tab-panel active">
   <div class="panel">
     <input type="text" id="customInput" placeholder="输入任意英文单词/句子，点倍速听发音" />
@@ -56,10 +55,9 @@
   <div id="oralList"></div>
 </div>
 
-<!-- 每日单词 -->
 <div id="words" class="tab-panel">
   <div class="panel">
-    <textarea id="inputWords" placeholder="输入今天要学的单词，空格/逗号/换行分隔：apple schedule opportunity"></textarea>
+    <textarea id="inputWords" placeholder="输入今天要学的单词：apple schedule opportunity"></textarea>
     <div class="btns">
       <button class="primary" onclick="generateFromText()">生成单词卡片</button>
       <button onclick="clearAllLearned()">重置已学记录</button>
@@ -72,18 +70,16 @@
 <div class="toast" id="toast"></div>
 
 <script>
-let usVoice = null;
-function pickVoice() {
-  const voices = speechSynthesis.getVoices();
-  usVoice = voices.find(v => v.lang === "en-US" && v.name.includes("Natural"))
-         || voices.find(v => v.lang === "en-US")
-         || voices.find(v => v.lang.startsWith("en"));
+const toastEl = document.getElementById("toast");
+function toast(m) {
+  toastEl.textContent = m;
+  toastEl.classList.add("show");
+  clearTimeout(window._t);
+  window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
-speechSynthesis.onvoiceschanged = pickVoice;
-pickVoice();
 
+// 在线真人发音：单词有道，句子用百度翻译（解决长句），失败不切系统音
 let currentAudio = null;
-
 function speak(text, rate = 1) {
   if (!text) return;
   if (currentAudio) {
@@ -92,30 +88,22 @@ function speak(text, rate = 1) {
   }
   const t = text.trim();
   const isWord = !t.includes(" ");
+
+  // 单词走有道美式；句子走百度整句美式（有 spd 控制语速）
   let url;
   if (isWord) {
     url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(t)}&type=2`;
   } else {
-    url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(t)}`;
+    // 百度按语速参数，百度接口本身不支持 playbackRate 时也兼容
+    url = `https://fanyi.baidu.com/gettts?lan=en&text=${encodeURIComponent(t)}&spd=3&source=web`;
   }
+
   currentAudio = new Audio(url);
-  currentAudio.crossOrigin = "anonymous";
   currentAudio.playbackRate = rate;
   currentAudio.play().catch(() => {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(t);
-    u.lang = "en-US";
-    if (usVoice) u.voice = usVoice;
-    u.rate = rate;
-    speechSynthesis.speak(u);
+    // 只在不支持时提示，不再退回难听系统音
+    toast("在线音频加载失败，请检查网络");
   });
-}
-const toastEl = document.getElementById("toast");
-function toast(m) {
-  toastEl.textContent = m;
-  toastEl.classList.add("show");
-  clearTimeout(window._t);
-  window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
 
 function showTab(id, btn) {
@@ -134,8 +122,7 @@ const oralData = [
 ];
 
 function renderOral() {
-  const box = document.getElementById("oralList");
-  box.innerHTML = oralData.map(item => `
+  document.getElementById("oralList").innerHTML = oralData.map(item => `
     <div class="card">
       <div class="en">${item.word}</div>
       <div class="zh">${item.zh}</div>
