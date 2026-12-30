@@ -91,11 +91,30 @@ function speak(text, rate = 1) {
     currentAudio = null;
   }
 
-  const isWord = !text.trim().includes(" ");
-  let url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(text.trim())}&type=2`;
-  if (!isWord) {
-    url += "&le=eng";
+  const t = text.trim();
+  const isWord = !t.includes(" ");
+  let url;
+
+  if (isWord) {
+    // 单词：有道美式发音
+    url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(t)}&type=2`;
+  } else {
+    // 句子：百度翻译美式发音
+    url = `https://fanyi.baidu.com/gettts?lan=en&text=${encodeURIComponent(t)}&spd=3&source=web`;
   }
+
+  currentAudio = new Audio(url);
+  currentAudio.playbackRate = rate;
+  currentAudio.play().catch(() => {
+    // 在线音频失败时回退系统语音
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = "en-US";
+    if (usVoice) u.voice = usVoice;
+    u.rate = rate;
+    speechSynthesis.speak(u);
+  });
+}
 
   currentAudio = new Audio(url);
   currentAudio.playbackRate = rate; // 0.5 / 0.75 / 1 倍速
