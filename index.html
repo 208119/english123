@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>英语口语与单词学习</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 20px; background: #f5f7fa; color: #1f2937; }
+  h1 { text-align: center; margin-bottom: 12px; }
+  .tabs { display: flex; gap: 8px; justify-content: center; margin-bottom: 18px; }
+  .tab-btn { padding: 10px 20px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; cursor: pointer; font-size: 15px; }
+  .tab-btn.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .card, .panel { background: #fff; border-radius: 12px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+  .en { font-size: 20px; font-weight: 600; margin: 4px 0; }
+  .zh { color: #64748b; font-size: 14px; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  button { padding: 7px 13px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; cursor: pointer; font-size: 14px; }
+  button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+  button.learned-btn { background: #10b981; color: #fff; border-color: #10b981; }
+  .word-card { display: flex; align-items: center; gap: 14px; background: #fff; border-radius: 10px; padding: 12px 18px; margin-bottom: 10px; box-shadow: 0 1px 6px rgba(0,0,0,.05); border-left: 4px solid #2563eb; }
+  .word-card.learned { border-left-color: #10b981; background: #f0fdf4; }
+  .word-main { width: 160px; font-size: 20px; font-weight: 700; flex-shrink: 0; }
+  .word-meta { flex: 1; min-width: 0; }
+  .pos { color: #2563eb; font-weight: 600; margin-right: 6px; }
+  .ox { color: #475569; font-size: 14px; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  textarea, input[type="text"] { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 10px; font-size: 14px; }
+  textarea { min-height: 80px; resize: vertical; }
+  .stat { font-size: 13px; color: #64748b; margin-bottom: 10px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1f2937; color: #fff; padding: 8px 18px; border-radius: 99px; opacity: 0; transition: .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 640px) { .word-card { flex-direction: column; align-items: flex-start; } .word-main { width: auto; } }
+</style>
+</head>
+<body>
+<h1>英语口语与单词学习</h1>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="showTab('oral', this)">口语练习</button>
+  <button class="tab-btn" onclick="showTab('words', this)">每日单词</button>
+</div>
+
+<!-- ================= 口语练习 ================= -->
+<div id="oral" class="tab-panel active">
+  <div class="panel">
+    <input type="text" id="customInput" placeholder="输入任意英文单词/句子，点倍速听发音" />
+    <div class="btns">
+      <button class="primary" onclick="speakInput(0.5)">自定义 0.5x</button>
+      <button class="primary" onclick="speakInput(0.75)">自定义 0.75x</button>
+      <button class="primary" onclick="speakInput(1)">自定义 1.0x</button>
+    </div>
+  </div>
+  <div id="oralList"></div>
+</div>
+
+<!-- ================= 每日单词 ================= -->
+<div id="words" class="tab-panel">
+  <div class="panel">
+    <textarea id="inputWords" placeholder="输入今天要学的单词，空格/逗号/换行分隔：apple schedule opportunity"></textarea>
+    <div class="btns">
+      <button class="primary" onclick="generateFromText()">生成单词卡片</button>
+      <button onclick="clearAllLearned()">重置已学记录</button>
+    </div>
+    <div class="stat" id="stat"></div>
+  </div>
+  <div id="wordList"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// 语音
+let usVoice = null;
+function pickVoice() {
+  const voices = speechSynthesis.getVoices();
+  usVoice = voices.find(v => v.lang === "en-US" && v.name.includes("Natural"))
+         || voices.find(v => v.lang === "en-US")
+         || voices.find(v => v.lang.startsWith("en"));
+}
+speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
+
+function speak(text, rate = 1) {
+  if (!text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US"; if (usVoice) u.voice = usVoice; u.rate = rate;
+  speechSynthesis.speak(u);
+}
+
+const toastEl = document.getElementById("toast");
+function toast(m) { toastEl.textContent = m; toastEl.classList.add("show"); clearTimeout(window._t); window._t = setTimeout(()=>toastEl.classList.remove("show"), 1500); }
+
+// 标签切换
+function showTab(id, btn) {
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  btn.classList.add("active");
+}
+
+// ===== 口语练习数据 =====
+const oralData = [
+  { word: "schedule", zh: "日程；安排", sentence: "I have a busy schedule today.", sentenceZh: "我今天日程很满。" },
+  { word: "comfortable", zh: "舒适的", sentence: "This chair is very comfortable.", sentenceZh: "这把椅子很舒服。" },
+  { word: "opportunity", zh: "机会", sentence: "Don't miss this opportunity.", sentenceZh: "不要错过这个机会。" },
+  { word: "pronunciation", zh: "发音", sentence: "Your pronunciation is getting better.", sentenceZh: "你的发音越来越好了。" },
+  { word: "communicate", zh: "交流", sentence: "We need to communicate more clearly.", sentenceZh: "我们需要更清楚地交流。" }
+];
+
+function renderOral() {
+  const box = document.getElementById("oralList");
+  box.innerHTML = oralData.map(item => `
+    <div class="card">
+      <div class="en">${item.word}</div>
+      <div class="zh">${item.zh}</div>
+      <div class="en">${item.sentence}</div>
+      <div class="zh">${item.sentenceZh}</div>
+      <div class="btns">
+        <button class="primary" onclick="speak('${item.word}', 0.5)">单词 0.5x</button>
+        <button class="primary" onclick="speak('${item.word}', 0.75)">单词 0.75x</button>
+        <button class="primary" onclick="speak('${item.word}', 1)">单词 1x</button>
+        <button onclick="speak('${item.sentence}', 0.5)">句子 0.5x</button>
+        <button onclick="speak('${item.sentence}', 0.75)">句子 0.75x</button>
+        <button onclick="speak('${item.sentence}', 1)">句子 1x</button>
+      </div>
+    </div>
+  `).join("");
+}
+function speakInput(rate) {
+  const val = document.getElementById("customInput").value.trim();
+  if (val) speak(val, rate);
+}
+
+// ===== 每日单词数据 =====
+const DICT = {
+  apple: { pos: "n.", oxford: "a round fruit with red or green skin and firm white flesh", zh: "苹果" },
+  schedule: { pos: "n./v.", oxford: "a plan that lists all the work and events; to arrange for sth to happen", zh: "日程；安排" },
+  opportunity: { pos: "n.", oxford: "a time when a particular situation makes it possible to do sth", zh: "机会" },
+  pronunciation: { pos: "n.", oxford: "the way in which a language or a particular word is spoken", zh: "发音" },
+  communicate: { pos: "v.", oxford: "to exchange information, news, ideas with sb", zh: "交流；沟通" },
+  improve: { pos: "v.", oxford: "to become better or to make sth better", zh: "提高；改善" },
+  fluent: { pos: "adj.", oxford: "able to speak or write a language easily and accurately", zh: "流利的" },
+  practice: { pos: "n./v.", oxford: "doing an activity regularly to improve your skill", zh: "练习" },
+  confidence: { pos: "n.", oxford: "the feeling that you can trust or rely on sb/sth", zh: "自信" },
+  vocabulary: { pos: "n.", oxford: "all the words that a person knows or uses", zh: "词汇；词汇量" }
+};
+
+let cards = JSON.parse(localStorage.getItem("merged_cards") || "[]");
+let learnedSet = new Set(JSON.parse(localStorage.getItem("merged_learned") || "[]"));
+
+function saveCards() { localStorage.setItem("merged_cards", JSON.stringify(cards)); }
+function saveLearned() { localStorage.setItem("merged_learned", JSON.stringify([...learnedSet])); }
+
+function renderWords() {
+  const list = document.getElementById("wordList");
+  document.getElementById("stat").textContent = `共 ${cards.length} 个单词，已学 ${learnedSet.size} 个`;
+  if (cards.length === 0) { list.innerHTML = `<div class="panel">还没有单词，输入单词生成吧。</div>`; return; }
+  list.innerHTML = cards.map(c => {
+    const learned = learnedSet.has(c.word.toLowerCase());
+    return `
+      <div class="word-card ${learned ? "learned" : ""}">
+        <div class="word-main">${c.word}</div>
+        <div class="word-meta">
+          <div class="ox"><span class="pos">${c.pos || ""}</span>${c.oxford || ""}</div>
+          <div class="zh">${c.zh || ""}</div>
+        </div>
+        <div class="actions">
+          <button onclick="speak('${c.word}', 0.5)">0.5x</button>
+          <button onclick="speak('${c.word}', 0.75)">0.75x</button>
+          <button onclick="speak('${c.word}', 1)">1x</button>
+          <button class="${learned ? 'learned-btn' : ''}" onclick="toggleLearn('${c.word.toLowerCase()}')">${learned ? '已学 ✓' : '标记已学'}</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function toggleLearn(w) {
+  if (learnedSet.has(w)) learnedSet.delete(w); else learnedSet.add(w);
+  saveLearned(); renderWords();
+}
+
+function clearAllLearned() {
+  learnedSet.clear(); saveLearned(); renderWords(); toast("已重置学习记录");
+}
+
+function parseWords(text) {
+  return [...new Set(text.split(/[\s,，\n\r;；]+/).map(w => w.trim().toLowerCase()).filter(w => /^[a-z][a-z'-]*$/.test(w)))];
+}
+
+function generateFromText() {
+  const words = parseWords(document.getElementById("inputWords").value);
+  if (words.length === 0) return toast("请输入英文单词");
+  const newCards = words.map(w => {
+    if (DICT[w]) return { word: w, ...DICT[w] };
+    return { word: w, pos: "—", oxford: "离线词库暂未收录，可在代码 DICT 里补充", zh: "请手动补充中文" };
+  });
+  cards = [...newCards, ...cards];
+  saveCards(); renderWords(); toast("生成完成");
+}
+
+renderOral();
+renderWords();
+</script>
+</body>
+</html>
