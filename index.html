@@ -82,12 +82,32 @@ function pickVoice() {
 }
 speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
 
+let currentAudio = null;
+
 function speak(text, rate = 1) {
   if (!text) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US"; if (usVoice) u.voice = usVoice; u.rate = rate;
-  speechSynthesis.speak(u);
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+  }
+
+  const isWord = !text.trim().includes(" ");
+  let url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(text.trim())}&type=2`;
+  if (!isWord) {
+    url += "&le=eng";
+  }
+
+  currentAudio = new Audio(url);
+  currentAudio.playbackRate = rate; // 0.5 / 0.75 / 1 倍速
+  currentAudio.play().catch(() => {
+    // 在线音频加载失败时，回退到浏览器自带语音
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US";
+    if (usVoice) u.voice = usVoice;
+    u.rate = rate;
+    speechSynthesis.speak(u);
+  });
 }
 
 const toastEl = document.getElementById("toast");
