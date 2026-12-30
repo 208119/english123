@@ -78,16 +78,18 @@ function toast(m) {
   window._t = setTimeout(() => toastEl.classList.remove("show"), 1500);
 }
 
+// 语音：用系统 TTS，强制 en-US + 倍速
 let usVoice = null;
 function pickVoice() {
   const voices = speechSynthesis.getVoices();
-  usVoice = voices.find(v => v.lang === "en-US" && /Natural|Google US|Samantha|Aria|Jenny|Zira|David/i.test(v.name))
+  usVoice = voices.find(v => v.lang === "en-US" && /Google US|Samantha|Aria|Jenny|Zira|David/i.test(v.name))
          || voices.find(v => v.lang === "en-US")
          || voices.find(v => v.lang.startsWith("en"));
 }
 speechSynthesis.onvoiceschanged = pickVoice;
 pickVoice();
 
+let isPlaying = false;
 function speak(text, rate = 1) {
   if (!text) return;
   speechSynthesis.cancel();
@@ -95,6 +97,8 @@ function speak(text, rate = 1) {
   u.lang = "en-US";
   if (usVoice) u.voice = usVoice;
   u.rate = rate;
+  u.onend = () => { isPlaying = false; };
+  isPlaying = true;
   speechSynthesis.speak(u);
 }
 
